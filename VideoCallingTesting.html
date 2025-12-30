@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Video Calling App</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f0f0f0;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 {
+            color: #333;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .video-container {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin: 20px 0;
+        }
+        video {
+            width: 400px;
+            height: 300px;
+            background-color: #000;
+            border: 3px solid #333;
+            border-radius: 10px;
+        }
+        .controls {
+            margin: 20px;
+        }
+        input {
+            padding: 10px;
+            font-size: 16px;
+            width: 200px;
+        }
+        button {
+            padding: 10px 20px;
+            font-size: 16px;
+            margin: 0 10px;
+            cursor: pointer;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        button#end {
+            background-color: #f44336;
+        }
+        button#end:hover {
+            background-color: #da190b;
+        }
+        #status {
+            margin: 20px;
+            font-size: 18px;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Simple Video Calling App (using PeerJS)</h1>
+        <p>Open this page in two browser tabs/windows. Enter a unique ID in one tab, then call it from the other.</p>
+        
+        <div class="controls">
+            <input type="text" id="myId" placeholder="Your ID (e.g., user1)" readonly>
+            <br><br>
+            <input type="text" id="remoteId" placeholder="Remote ID to call (e.g., user2)">
+            <button id="callBtn">Start Call</button>
+            <button id="endBtn">End Call</button>
+        </div>
+        
+        <div id="status">Status: Ready</div>
+        
+        <div class="video-container">
+            <video id="localVideo" autoplay muted playsinline></video>
+            <video id="remoteVideo" autoplay playsinline></video>
+        </div>
+    </div>
+
+    <!-- PeerJS Library (open-source WebRTC wrapper) -->
+    <script src="./peerjs.js"></script>
+
+    <script>
+        const localVideo = document.getElementById('localVideo');
+        const remoteVideo = document.getElementById('remoteVideo');
+        const myIdInput = document.getElementById('myId');
+        const remoteIdInput = document.getElementById('remoteId');
+        const callBtn = document.getElementById('callBtn');
+        const endBtn = document.getElementById('endBtn');
+        const status = document.getElementById('status');
+
+        let peer = null;
+        let currentCall = null;
+        let localStream = null;
+
+        // Generate a random ID for this peer
+        const myId = 'peer-' + Math.random().toString(36).substr(2, 9);
+        myIdInput.value = myId;
+
+        // Initialize PeerJS (uses free public server)
+        peer = new Peer(myId);
+        console.log(peer, "Peer initialized");
+        peer.on('open', (id) => {
+            status.textContent = `Status: Connected (Your ID: ${id})`;
+        });
+
+        // Get local media stream
+        async function getLocalStream() {
+            if (!localStream) {
+                localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+                localVideo.srcObject = localStream;
+            }
+            return localStream;
+        }
+
+        // Handle incoming call
+        peer.on('call', async (call) => {
+            status.textContent = 'Incoming call... Answering';
+            const stream = await getLocalStream();
+            call.answer(stream);
+            handleCall(call);
+        });
+
+        // Start calling
+        callBtn.addEventListener('click', async () => {
+            const remoteId = remoteIdInput.value.trim();
+            if (!remoteId) {
+                alert('Enter a remote ID');
+                return;
+            }
+            status.textContent = 'Calling...';
+            const stream = await getLocalStream();
+            const call = peer.call(remoteId, stream);
+            handleCall(call);
+        });
+
+        // Handle the call (incoming or outgoing)
+        function handleCall(call) {
+            currentCall = call;
+            call.on('stream', (remoteStream) => {
+                remoteVideo.srcObject = remoteStream;
+                status.textContent = 'Call connected!';
+            });
+            call.on('close', () => {
+                endCall();
+            });
+        }
+
+        // End call
+        endBtn.addEventListener('click', endCall);
+
+        function endCall() {
+            if (currentCall) {
+                currentCall.close();
+                currentCall = null;
+            }
+            remoteVideo.srcObject = null;
+            status.textContent = 'Call ended';
+        }
+
+        // Error handling
+        peer.on('error', (err) => {
+            console.error(err);
+            status.textContent = `Error: ${err.type}`;
+            alert('Error: ' + err.message);
+        });
+    </script>
+</body>
+</html>
